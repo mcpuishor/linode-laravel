@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\LazyCollection;
 use Mcpuishor\LinodeLaravel\Exceptions\LinodeApiException;
 use Mcpuishor\LinodeLaravel\LinodeClient;
 use Mcpuishor\LinodeLaravel\Regions;
@@ -30,7 +31,7 @@ describe('Regions', function () {
     it('can get all regions', function () {
         $predefinedResponse = json_decode(file_get_contents(__DIR__ . '/../Fixtures/linode-regions.json'), true);
         Http::fake([
-            'https://api.linode.com/v4/regions' => Http::response([
+            'https://api.linode.com/v4/regions?*' => Http::response([
                 'data' => $predefinedResponse
             ], 200),
         ]);
@@ -38,7 +39,7 @@ describe('Regions', function () {
         $linode = app(LinodeClient::class);
         $regions = $linode->regions()->all();
 
-        expect($regions)->toBeCollection()
+        expect($regions)->toBeInstanceOf(LazyCollection::class)
             ->and($regions)->toHaveCount(2)
             ->and($regions->first())->toBeInstanceOf(ValueObject::class)
             ->and($regions->first()->toArray())->toHaveKeys([
@@ -52,9 +53,7 @@ describe('Regions', function () {
         $regionData = $predefinedResponse[0]; // us-east region data
 
         Http::fake([
-            "https://api.linode.com/v4/regions/{$regionId}" => Http::response([
-                'data' => $regionData
-            ], 200),
+            "https://api.linode.com/v4/regions/{$regionId}" => Http::response($regionData, 200),
         ]);
 
         $linode = app(LinodeClient::class);
@@ -101,7 +100,7 @@ describe('Regions', function () {
         ];
 
         Http::fake([
-            'https://api.linode.com/v4/regions/availability' => Http::response([
+            'https://api.linode.com/v4/regions/availability?*' => Http::response([
                 'data' => $availabilityData
             ], 200),
         ]);
@@ -109,7 +108,7 @@ describe('Regions', function () {
         $linode = app(LinodeClient::class);
         $availability = $linode->regions()->availability();
 
-        expect($availability)->toBeCollection()
+        expect($availability)->toBeInstanceOf(LazyCollection::class)
             ->and($availability)->toHaveCount(2)
             ->and($availability->first())->toBeInstanceOf(ValueObject::class)
             ->and($availability->first()->toArray())->toHaveKeys([
@@ -134,7 +133,7 @@ describe('Regions', function () {
         ];
 
         Http::fake([
-            "https://api.linode.com/v4/regions/{$regionId}/availability" => Http::response([
+            "https://api.linode.com/v4/regions/{$regionId}/availability?*" => Http::response([
                 'data' => $availabilityData
             ], 200),
         ]);
@@ -142,7 +141,7 @@ describe('Regions', function () {
         $linode = app(LinodeClient::class);
         $availability = $linode->regions()->availability($regionId);
 
-        expect($availability)->toBeCollection()
+        expect($availability)->toBeInstanceOf(LazyCollection::class)
             ->and($availability)->toHaveCount(1)
             ->and($availability->first())->toBeInstanceOf(ValueObject::class)
             ->and($availability->first()->toArray())->toHaveKeys([

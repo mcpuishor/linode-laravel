@@ -41,4 +41,16 @@ return [
     |
     */
     'timeout' => 30,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Page Size
+    |--------------------------------------------------------------------------
+    |
+    | How many records to request per page from paginated endpoints. The
+    | Linode API accepts a maximum of 500. Set to null to let the API
+    | apply its own default.
+    |
+    */
+    'page_size' => env('LINODE_PAGE_SIZE', 100),
 ];

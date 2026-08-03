@@ -1,39 +1,34 @@
 <?php
 namespace Mcpuishor\LinodeLaravel;
 
-use Illuminate\Support\Collection;
+use Illuminate\Support\LazyCollection;
+use Mcpuishor\LinodeLaravel\Exceptions\ResourceNotFoundException;
 
-class Regions
+class Regions extends Resource
 {
-    protected Transport $transport;
-    protected $endpoint = 'regions';
-    public function __construct(
-        Transport $transport
-    ){
-        $this->transport = $transport;
-    }
-
-    public function all(): Collection
+    protected function endpoint(): string
     {
-        $result = $this->transport->get($this->endpoint);
-
-        return collect($result['data'] ?? [])->map(function ($item) {
-            return ValueObject::fromArray($item);
-        });
+        return 'regions';
     }
 
     public function get(string $regionId): ValueObject
     {
-        $result = $this->transport->get($this->endpoint . '/' . $regionId);
-        return ValueObject::fromArray($result ?? []);
+        $result = $this->transport->get($this->endpoint() . '/' . $regionId);
+
+        return $result
+            ? ValueObject::fromArray($result)
+            : throw ResourceNotFoundException::for('Region', $regionId);
     }
 
-    public function availability(?string $regionId = null)
+    /**
+     * Service availability, either for one region or across all of them.
+     *
+     * @return LazyCollection<int, ValueObject>
+     */
+    public function availability(?string $regionId = null): LazyCollection
     {
-        $endpoint =  $this->endpoint . ($regionId ? '/' . $regionId  :  '') . '/availability';
-        $result = $this->transport->get($endpoint);
-        return collect($result['data'] ?? [])->map(function ($item) {
-            return ValueObject::fromArray($item);
-        });
+        return $this->paginate(
+            $this->endpoint() . ($regionId ? '/' . $regionId : '') . '/availability'
+        );
     }
 }
