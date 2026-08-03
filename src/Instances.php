@@ -1,59 +1,95 @@
 <?php
 namespace Mcpuishor\LinodeLaravel;
 
-use Illuminate\Support\Collection;
-use Mcpuishor\LinodeLaravel\Exceptions\LinodeApiException;
+use Illuminate\Support\LazyCollection;
+use Mcpuishor\LinodeLaravel\Exceptions\ResourceNotFoundException;
+use Mcpuishor\LinodeLaravel\Exceptions\UnexpectedResponseException;
 
-class Instances
+class Instances extends Resource
 {
-    protected Transport $transport;
-    protected $endpoint = 'linode/instances';
-
-    public function __construct(Transport $transport)
+    protected function endpoint(): string
     {
-        $this->transport = $transport;
+        return 'linode/instances';
     }
 
-    public function all(): Collection
+    /**
+     * Bind to an instance without calling the API.
+     *
+     * Use this as the entry point for per-instance work:
+     * $linode->instances()->find(123)->reboot();
+     */
+    public function find(int $instanceId): Instance
     {
-        $result = $this->transport->get($this->endpoint);
-
-        return collect($result['data'] ?? [])->map(function ($item) {
-            return ValueObject::fromArray($item);
-        });
+        return new Instance($this->transport, $instanceId);
     }
 
     public function get(int $instanceId): ValueObject
     {
-        $result = $this->transport->get($this->endpoint . '/' . $instanceId);
+        $result = $this->transport->get($this->endpoint() . '/' . $instanceId);
 
         return $result
             ? ValueObject::fromArray($result)
-            : throw new \Exception('Instance not found');
+            : throw ResourceNotFoundException::for('Instance', $instanceId);
     }
 
     public function create(array $data): ValueObject
     {
-        $result = $this->transport->post($this->endpoint, $data);
+        $result = $this->transport->post($this->endpoint(), $data);
 
         return $result
             ? ValueObject::fromArray($result)
-            : throw new \Exception('Failed to create instance');
+            : throw UnexpectedResponseException::for('creating an instance');
     }
 
     public function update(int $instanceId, array $data): ValueObject
     {
-        $result = $this->transport->put($this->endpoint . '/' . $instanceId, $data);
-
-        return $result
-            ? ValueObject::fromArray($result)
-            : throw new \Exception('Failed to update instance');
+        return $this->find($instanceId)->update($data);
     }
 
     public function delete(int $instanceId): bool
     {
-      $result = $this->transport->delete($this->endpoint . '/' . $instanceId);
+        return $this->find($instanceId)->delete();
+    }
 
-      return $result === [];
+    /* -----------------------------------------------------------------
+     | Lookups
+     | ----------------------------------------------------------------- */
+
+    /**
+     * The available Linode types (plans).
+     *
+     * @return LazyCollection<int, ValueObject>
+     */
+    public function types(): LazyCollection
+    {
+        return $this->paginate('linode/types');
+    }
+
+    public function type(string $typeId): ValueObject
+    {
+        $result = $this->transport->get('linode/types/' . $typeId);
+
+        return $result
+            ? ValueObject::fromArray($result)
+            : throw ResourceNotFoundException::for('Linode type', $typeId);
+    }
+
+    /**
+     * The available kernels.
+     *
+     * @return LazyCollection<int, ValueObject>
+     */
+    public function kernels(): LazyCollection
+    {
+        return $this->paginate('linode/kernels');
+    }
+
+    public function kernel(string $kernelId): ValueObject
+    {
+        $result = $this->transport->get('linode/kernels/' . $kernelId);
+
+        return $result
+            ? ValueObject::fromArray($result)
+            : throw ResourceNotFoundException::for('Kernel', $kernelId);
     }
 }

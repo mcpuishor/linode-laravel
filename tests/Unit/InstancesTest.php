@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\LazyCollection;
 use Mcpuishor\LinodeLaravel\Exceptions\LinodeApiException;
 use Mcpuishor\LinodeLaravel\Instances;
 use Mcpuishor\LinodeLaravel\LinodeClient;
@@ -27,7 +28,7 @@ it('can get the client from app', function () {
 it('can get all the instances', function () {
     $predefinedResponse = json_decode(file_get_contents(__DIR__ .'/../Fixtures/linode-instances.json'), true);
     Http::fake([
-        'https://api.linode.com/v4/linode/instances' => Http::response([
+        'https://api.linode.com/v4/linode/instances?*' => Http::response([
             'data' => $predefinedResponse, 200
         ]),
     ]);
@@ -35,7 +36,7 @@ it('can get all the instances', function () {
     $linode = app(LinodeClient::class);
     $instances = $linode->instances()->all();
 
-    expect($instances)->toBeCollection()
+    expect($instances)->toBeInstanceOf(LazyCollection::class)
         ->and($instances)->toHaveCount(1)
         ->and($instances->first())->toBeInstanceOf(ValueObject::class)
         ->and($instances->first()->toArray())->toHaveKeys([
