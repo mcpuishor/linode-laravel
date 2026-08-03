@@ -33,7 +33,7 @@ class Transport
     /**
      * Create a new Transport instance.
      */
-    public function __construct(string $apiKey = null)
+    public function __construct(?string $apiKey = null)
     {
         $this->baseUrl = rtrim(config('linode.api_url'), '/');
         $this->apiVersion = config('linode.api_version');

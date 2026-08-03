@@ -1,8 +1,28 @@
 {
     "name": "mcpuishor/linode-laravel",
-    "description": "A Laravel 12 package for Linode integration",
+    "description": "A Laravel package for Linode integration",
     "type": "library",
     "license": "MIT",
+    "keywords": [
+        "laravel",
+        "linode",
+        "akamai",
+        "api-client",
+        "cloud"
+    ],
+    "homepage": "https://github.com/mcpuishor/linode-laravel",
+    "authors": [
+        {
+            "name": "Robert Tudor",
+            "email": "robert.tudor@atlascore.cloud",
+            "homepage": "https://github.com/mcpuishor",
+            "role": "Developer"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/mcpuishor/linode-laravel/issues",
+        "source": "https://github.com/mcpuishor/linode-laravel"
+    },
     "autoload": {
         "psr-4": {
             "Mcpuishor\\LinodeLaravel\\": "src/"
@@ -14,13 +34,13 @@
         }
     },
     "require": {
-        "php": "^8.3",
-        "illuminate/support": "^12.0"
+        "php": "^8.4",
+        "illuminate/support": "^13.0"
     },
     "require-dev": {
-        "orchestra/testbench": "^v10.4.0",
-        "pestphp/pest": "^3.8.2",
-        "pestphp/pest-plugin-laravel": "^v3.2.0"
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0",
+        "pestphp/pest-plugin-laravel": "^5.0"
     },
     "config": {
         "sort-packages": true,
@@ -29,10 +49,10 @@
         }
     },
     "scripts": {
-        "test": "./run-tests.sh",
-        "test:unit": "./run-tests.sh --testsuite=Unit",
-        "test:feature": "./run-tests.sh --testsuite=Feature",
-        "test:coverage": "./run-tests.sh --coverage --min=80"
+        "test": "@php vendor/bin/pest",
+        "test:unit": "@php vendor/bin/pest --testsuite=Unit",
+        "test:feature": "@php vendor/bin/pest --testsuite=Feature",
+        "test:coverage": "@php vendor/bin/pest --coverage --min=80"
     },
     "scripts-descriptions": {
         "test": "Run all tests",
@@ -47,6 +67,6 @@
             ]
         }
     },
-    "minimum-stability": "dev",
+    "minimum-stability": "stable",
     "prefer-stable": true
 }
