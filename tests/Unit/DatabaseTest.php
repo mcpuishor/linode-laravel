@@ -1,6 +1,8 @@
 <?php
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\LazyCollection;
+use Mcpuishor\LinodeLaravel\Exceptions\EngineNotSelectedException;
 use Mcpuishor\LinodeLaravel\Exceptions\LinodeApiException;
 use Mcpuishor\LinodeLaravel\Database;
 use Mcpuishor\LinodeLaravel\LinodeClient;
@@ -31,7 +33,7 @@ describe('Database instances', function () {
     it('can get all the databases', function () {
         $predefinedResponse = json_decode(file_get_contents(__DIR__ .'/../Fixtures/linode-databases.json'), true);
         Http::fake([
-            'https://api.linode.com/v4/databases/instances' => Http::response([
+            'https://api.linode.com/v4/databases/instances?*' => Http::response([
                 'data' => $predefinedResponse, 200
             ]),
         ]);
@@ -39,7 +41,7 @@ describe('Database instances', function () {
         $linode = app(LinodeClient::class);
         $databases = $linode->databases()->all();
 
-        expect($databases)->toBeCollection()
+        expect($databases)->toBeInstanceOf(LazyCollection::class)
             ->and($databases)->toHaveCount(1)
             ->and($databases->first())->tobeInstanceOf(ValueObject::class)
             ->and($databases->first()->toArray())->toHaveKeys([
@@ -89,7 +91,7 @@ describe('Database instances', function () {
         $linode = app(LinodeClient::class);
 
         expect(fn() => $linode->databases()->get(123))
-            ->toThrow(\Exception::class, 'Database engine not selected');
+            ->toThrow(EngineNotSelectedException::class, 'No database engine selected');
     });
 
     it('throws an api exception if database not found', function () {
@@ -144,7 +146,7 @@ describe('Operations: create', function () {
         $data = ['label' => 'test-database'];
 
         expect(fn() => $linode->databases()->create($data))
-            ->toThrow(\Exception::class, 'Database engine not selected');
+            ->toThrow(EngineNotSelectedException::class, 'No database engine selected');
     });
 });
 
@@ -178,7 +180,7 @@ describe('Operations: update', function () {
         $data = ['label' => 'updated-database'];
 
         expect(fn() => $linode->databases()->update(123, $data))
-            ->toThrow(\Exception::class, 'Database engine not selected');
+            ->toThrow(EngineNotSelectedException::class, 'No database engine selected');
     });
 });
 
@@ -200,7 +202,7 @@ describe('Operations: delete', function () {
         $linode = app(LinodeClient::class);
 
         expect(fn() => $linode->databases()->delete(123))
-            ->toThrow(\Exception::class, 'Database engine not selected');
+            ->toThrow(EngineNotSelectedException::class, 'No database engine selected');
     });
 });
 
@@ -213,7 +215,7 @@ describe('Operations: un/suspend', function () {
         ]);
 
         $linode = app(LinodeClient::class);
-        $result = $linode->databases()->mysql()->suspend($databaseId);
+        $result = $linode->databases()->mysql()->find($databaseId)->suspend();
 
         expect($result)->toBeTrue();
     });
@@ -221,8 +223,8 @@ describe('Operations: un/suspend', function () {
     it('throws an exception when suspending a database without selecting an engine', function () {
         $linode = app(LinodeClient::class);
 
-        expect(fn() => $linode->databases()->suspend(123))
-            ->toThrow(\Exception::class, 'Database engine not selected');
+        expect(fn() => $linode->databases()->find(123)->suspend())
+            ->toThrow(EngineNotSelectedException::class, 'No database engine selected');
     });
 
     it('can resume a mysql database', function () {
@@ -233,7 +235,7 @@ describe('Operations: un/suspend', function () {
         ]);
 
         $linode = app(LinodeClient::class);
-        $result = $linode->databases()->mysql()->resume($databaseId);
+        $result = $linode->databases()->mysql()->find($databaseId)->resume();
 
         expect($result)->toBeTrue();
     });
@@ -241,8 +243,8 @@ describe('Operations: un/suspend', function () {
     it('throws an exception when resuming a database without selecting an engine', function () {
         $linode = app(LinodeClient::class);
 
-        expect(fn() => $linode->databases()->resume(123))
-            ->toThrow(\Exception::class, 'Database engine not selected');
+        expect(fn() => $linode->databases()->find(123)->resume())
+            ->toThrow(EngineNotSelectedException::class, 'No database engine selected');
     });
 });
 
@@ -259,7 +261,7 @@ describe('Database Credentials', function () {
         ]);
 
         $linode = app(LinodeClient::class);
-        $result = $linode->databases()->mysql()->getCredentials($databaseId);
+        $result = $linode->databases()->mysql()->find($databaseId)->credentials();
 
         expect($result)->toBeInstanceOf(ValueObject::class)
             ->and($result->toArray())->toHaveKeys([
@@ -270,8 +272,8 @@ describe('Database Credentials', function () {
     it('throws an exception when getting credentials without selecting an engine', function () {
         $linode = app(LinodeClient::class);
 
-        expect(fn() => $linode->databases()->getCredentials(123))
-            ->toThrow(\Exception::class, 'Database engine not selected');
+        expect(fn() => $linode->databases()->find(123)->credentials())
+            ->toThrow(EngineNotSelectedException::class, 'No database engine selected');
     });
 
     it('can reset credentials for a mysql database', function () {
@@ -287,7 +289,7 @@ describe('Database Credentials', function () {
         ]);
 
         $linode = app(LinodeClient::class);
-        $result = $linode->databases()->mysql()->resetCredentials($databaseId);
+        $result = $linode->databases()->mysql()->find($databaseId)->resetCredentials();
 
         expect($result)->toBeInstanceOf(ValueObject::class)
             ->and($result->toArray())->toHaveKeys([
@@ -299,8 +301,8 @@ describe('Database Credentials', function () {
     it('throws an exception when resetting credentials without selecting an engine', function () {
         $linode = app(LinodeClient::class);
 
-        expect(fn() => $linode->databases()->resetCredentials(123))
-            ->toThrow(\Exception::class, 'Database engine not selected');
+        expect(fn() => $linode->databases()->find(123)->resetCredentials())
+            ->toThrow(EngineNotSelectedException::class, 'No database engine selected');
     });
 });
 
@@ -334,7 +336,7 @@ describe('Database Types', function () {
         ];
 
         Http::fake([
-            'https://api.linode.com/v4/databases/types' => Http::response([
+            'https://api.linode.com/v4/databases/types?*' => Http::response([
                 'data' => $typesData
             ], 200),
         ]);
@@ -342,7 +344,7 @@ describe('Database Types', function () {
         $linode = app(LinodeClient::class);
         $types = $linode->databases()->types();
 
-        expect($types)->toBeCollection()
+        expect($types)->toBeInstanceOf(LazyCollection::class)
             ->and($types)->toHaveCount(2)
             ->and($types->first())->toBeInstanceOf(ValueObject::class)
             ->and($types->first()->toArray())->toHaveKeys([
@@ -366,9 +368,7 @@ describe('Database Types', function () {
         ];
 
         Http::fake([
-            "https://api.linode.com/v4/databases/types/{$typeId}" => Http::response([
-                'data' => $typeData
-            ], 200),
+            "https://api.linode.com/v4/databases/types/{$typeId}" => Http::response($typeData, 200),
         ]);
 
         $linode = app(LinodeClient::class);

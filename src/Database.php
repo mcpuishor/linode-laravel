@@ -2,156 +2,176 @@
 
 namespace Mcpuishor\LinodeLaravel;
 
-use Illuminate\Support\Collection;
+use Illuminate\Support\LazyCollection;
+use Mcpuishor\LinodeLaravel\Exceptions\EngineNotSelectedException;
+use Mcpuishor\LinodeLaravel\Exceptions\ResourceNotFoundException;
+use Mcpuishor\LinodeLaravel\Exceptions\UnexpectedResponseException;
 
-class Database
+/**
+ * Managed Databases.
+ *
+ * Without an engine this reads the account-wide "List Managed Databases"
+ * endpoint. Selecting an engine with mysql() or postgresql() returns a new
+ * instance scoped to that engine's endpoints; the original is untouched.
+ */
+class Database extends Resource
 {
-    protected Transport $transport;
-    protected $endpoint = 'databases/instances';
-    protected $engineSelected = false;
+    protected ?DatabaseEngine $engine = null;
 
-    public function __construct(Transport $transport)
+    /**
+     * Scope a copy of this resource to MySQL.
+     */
+    public function mysql(): static
     {
-        $this->transport = $transport;
+        return $this->withEngine(DatabaseEngine::MySQL);
     }
 
-    public function mysql():self
+    /**
+     * Scope a copy of this resource to PostgreSQL.
+     */
+    public function postgresql(): static
     {
-        $this->endpoint = 'databases/mysql/instances';
-        $this->engineSelected = true;
-        return $this;
+        return $this->withEngine(DatabaseEngine::PostgreSQL);
     }
 
-    public function postgresql():self
+    /**
+     * The engine this resource is scoped to, if any.
+     */
+    public function engineType(): ?DatabaseEngine
     {
-        $this->endpoint = 'databases/postgresql/instances';
-        $this->engineSelected = true;
-        return $this;
+        return $this->engine;
     }
 
-    public function types(): Collection
+    /**
+     * Engine-agnostic until an engine is selected.
+     *
+     * GET /databases/instances lists every Managed Database on the account
+     * regardless of engine; the per-engine paths return richer detail.
+     */
+    protected function endpoint(): string
     {
-        $result = $this->transport->get('databases/types');
+        return $this->engine?->endpoint() ?? 'databases/instances';
+    }
 
-        return $this->mapToValueObjectsCollection($result['data'] ?? []);
+    /**
+     * All Managed Database types.
+     *
+     * @return LazyCollection<int, ValueObject>
+     */
+    public function types(): LazyCollection
+    {
+        return $this->paginate('databases/types');
     }
 
     public function type(string $typeId): ValueObject
     {
         $result = $this->transport->get('databases/types/' . $typeId);
 
-        return ValueObject::fromArray($result ?? []);
+        return $result
+            ? ValueObject::fromArray($result)
+            : throw ResourceNotFoundException::for('Database type', $typeId);
     }
 
-    public function engines(): Collection
+    /**
+     * All Managed Database engines.
+     *
+     * @return LazyCollection<int, ValueObject>
+     */
+    public function engines(): LazyCollection
     {
-        $result = $this->transport->get('databases/engines');
-
-        return $this->mapToValueObjectsCollection($result['data'] ?? []);
+        return $this->paginate('databases/engines');
     }
 
     public function engine(string $engineId): ValueObject
     {
         $result = $this->transport->get('databases/engines/' . $engineId);
-        return ValueObject::fromArray($result ?? []);
+
+        return $result
+            ? ValueObject::fromArray($result)
+            : throw ResourceNotFoundException::for('Database engine', $engineId);
     }
 
-    public function all(): Collection
+    /**
+     * The advanced configuration parameters available for the selected engine.
+     */
+    public function config(): ValueObject
     {
-        $result = $this->transport->get($this->endpoint);
+        return ValueObject::fromArray(
+            $this->transport->get($this->selectedEngine()->configEndpoint())
+        );
+    }
 
-        return $this->mapToValueObjectsCollection($result['data'] ?? []);
+    /**
+     * Bind to a database cluster without calling the API.
+     *
+     * Use this as the entry point for per-cluster work:
+     * $linode->databases()->mysql()->find(123)->credentials();
+     *
+     * @throws EngineNotSelectedException
+     */
+    public function find(int $instanceId): ManagedDatabase
+    {
+        return new ManagedDatabase($this->transport, $this->selectedEngine(), $instanceId);
     }
 
     public function get(int $instanceId): ValueObject
     {
-        return $this->engineSelected
-            ? ValueObject::fromArray(
-                $this->transport->get($this->endpoint . '/' . $instanceId)
-            )
-            : throw new \Exception('Database engine not selected');
+        $result = $this->transport->get($this->engineEndpoint() . '/' . $instanceId);
+
+        return $result
+            ? ValueObject::fromArray($result)
+            : throw ResourceNotFoundException::for('Database', $instanceId);
     }
 
     public function create(array $data): ValueObject
     {
-        return $this->engineSelected
-            ? ValueObject::fromArray(
-                $this->transport->post($this->endpoint, $data)
-                ?? throw new \Exception('Database could not be created')
-                )
-            : throw new \Exception('Database engine not selected');
-    }
+        $result = $this->transport->post($this->engineEndpoint(), $data);
 
-    public function delete(int $instanceId): bool
-    {
-        if (!$this->engineSelected) {
-            throw new \Exception('Database engine not selected');
-        }
-        $result = $this->transport->delete($this->endpoint . '/' . $instanceId);
-
-        return $result === [];
+        return $result
+            ? ValueObject::fromArray($result)
+            : throw UnexpectedResponseException::for('creating a database');
     }
 
     public function update(int $instanceId, array $data): ValueObject
     {
-        if (!$this->engineSelected) {
-            throw new \Exception('Database engine not selected');
-        }
-        $result = $this->transport->put($this->endpoint . '/' . $instanceId, $data);
+        $result = $this->transport->put($this->engineEndpoint() . '/' . $instanceId, $data);
 
-        return ValueObject::fromArray($result);
+        return $result
+            ? ValueObject::fromArray($result)
+            : throw UnexpectedResponseException::for('updating database ' . $instanceId);
     }
 
-    public function suspend(int $instanceId): bool
+    public function delete(int $instanceId): bool
     {
-        if (!$this->engineSelected) {
-            throw new \Exception('Database engine not selected');
-        }
-        $result =  $this->transport->post($this->endpoint . '/' . $instanceId . '/suspend');
-
-        return $result === [];
+        return $this->transport->delete($this->engineEndpoint() . '/' . $instanceId) === [];
     }
 
-    public function resume(int $instanceId): bool
+    /**
+     * Return a copy scoped to the given engine, leaving this instance alone.
+     */
+    protected function withEngine(DatabaseEngine $engine): static
     {
-        if (!$this->engineSelected) {
-            throw new \Exception('Database engine not selected');
-        }
-        $result =  $this->transport->post($this->endpoint . '/' . $instanceId . '/resume');
+        $clone = clone $this;
+        $clone->engine = $engine;
 
-        return $result === [];
+        return $clone;
     }
 
-    public function getCredentials(int  $instanceId): ValueObject
+    /**
+     * The endpoint for operations that only exist per-engine.
+     *
+     * @throws EngineNotSelectedException
+     */
+    protected function engineEndpoint(): string
     {
-        return $this->engineSelected
-            ?  ValueObject::fromArray( $this->transport->get($this->endpoint .'/' .  $instanceId . '/credentials'))
-            : throw new \Exception('Database engine not selected');
+        return $this->selectedEngine()->endpoint();
     }
 
-    public function resetCredentials(int $instanceId): ValueObject
+    /**
+     * @throws EngineNotSelectedException
+     */
+    protected function selectedEngine(): DatabaseEngine
     {
-        if (!$this->engineSelected) {
-            throw new \Exception('Database engine not selected');
-        }
-
-        $this->transport->put($this->endpoint . '/' . $instanceId . '/credentials/reset');
-        return $this->getCredentials($instanceId);
-    }
-
-    public function ssl(int $instanceId): ValueObject
-    {
-        return $this->engineSelected
-            ? ValueObject::fromArray(
-                $this->transport->get("/databases/mysql/instances/{$instanceId}/ssl")
-            )
-            : throw new \Exception('Database engine not selected');
-    }
-
-    private function mapToValueObjectsCollection(array $data): Collection
-    {
-        return collect($data)->map(function ($item) {
-            return ValueObject::fromArray($item);
-        });
+        return $this->engine ?? throw EngineNotSelectedException::make();
     }
 }
