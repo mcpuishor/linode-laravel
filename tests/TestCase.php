@@ -2,11 +2,22 @@
 
 namespace Mcpuishor\LinodeLaravel\Tests;
 
+use Illuminate\Support\Facades\Http;
 use Mcpuishor\LinodeLaravel\LinodeLaravelServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 
 class TestCase extends Orchestra
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Http::fake() only stubs URLs that match; anything else falls through
+        // to the real network. Without this the suite silently made live calls
+        // to api.linode.com whenever a stub drifted out of sync.
+        Http::preventStrayRequests();
+    }
+
     /**
      * Get package providers.
      *
