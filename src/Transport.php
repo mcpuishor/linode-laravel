@@ -71,7 +71,7 @@ class Transport
      */
     public function post(string $endpoint, array $data = []): array
     {
-        return $this->request('post', $endpoint,$data ?  ['json' => $data] : null);
+        return $this->request('post', $endpoint, ['json' => $this->jsonBody($data)]);
     }
 
     /**
@@ -84,7 +84,7 @@ class Transport
      */
     public function put(string $endpoint, array $data = []): array
     {
-        return $this->request('put', $endpoint, ['json' => $data]);
+        return $this->request('put', $endpoint, ['json' => $this->jsonBody($data)]);
     }
 
     /**
@@ -97,7 +97,7 @@ class Transport
      */
     public function patch(string $endpoint, array $data = []): array
     {
-        return $this->request('patch', $endpoint, ['json' => $data]);
+        return $this->request('patch', $endpoint, ['json' => $this->jsonBody($data)]);
     }
 
     /**
@@ -145,6 +145,21 @@ class Transport
                 $e
             );
         }
+    }
+
+    /**
+     * Normalise a request payload so an empty one still encodes as `{}`.
+     *
+     * Linode's action endpoints — suspend, resume, patch, boot, shutdown and
+     * the rest — reject a bodyless request and a bare `[]` alike with
+     * 400 {"reason":"Invalid JSON"}. They require an empty JSON *object*,
+     * and an empty PHP array encodes to `[]`, so it has to become one.
+     *
+     * @return array|object
+     */
+    private function jsonBody(array $data): array|object
+    {
+        return $data === [] ? (object) [] : $data;
     }
 
     /**

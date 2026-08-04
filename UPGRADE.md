@@ -1,5 +1,22 @@
 # Upgrade Guide
 
+## 1.0.0 → 1.0.1
+
+No code changes required. One fix worth knowing about if you are on 1.0.0.
+
+**Action endpoints sent no request body, so they always failed.** Linode's
+action endpoints reject a bodyless request with
+`400 {"reason":"Invalid JSON"}` — they require an empty JSON object. The
+transport sent nothing at all, so every payload-less call failed against the
+real API: `suspend()`, `resume()`, `patch()`, `shutdown()`, `mutate()`,
+`migrate()`, `rescue()`, `boot()` and `reboot()` without arguments, and
+`backups()->enable()` / `->cancel()`.
+
+These now send `{}` and work. If you built a retry or a workaround around any
+of them failing, it can go. This matters operationally for `suspend()` in
+particular: a suspended cluster is not billable, so it is how non-production
+instances get parked.
+
 ## 0.x → 1.0
 
 Version 1.0 is the first release with a stability guarantee, so it is also the
