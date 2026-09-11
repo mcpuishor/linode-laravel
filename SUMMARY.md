@@ -11,6 +11,8 @@ A Laravel wrapper around the [Linode API v4](https://techdocs.akamai.com/linode-
 |------|--------|
 | Compute Instances | Power, lifecycle, backups, disks, config profiles, IPs, firewalls, NodeBalancers, volumes, stats, transfer, types, kernels |
 | Managed Databases | MySQL and PostgreSQL: CRUD, suspend/resume, patch, credentials, SSL, advanced config, PostgreSQL connection pools |
+| NodeBalancers | CRUD, types, stats, firewalls; configs (CRUD, rebuild); backend nodes (CRUD, modes, observed status, find-by-address, idempotent create) |
+| Cloud Firewalls | CRUD, enable/disable, rules; devices (create, delete, find-by-entity, idempotent create/delete) |
 | Regions | List, get, availability |
 | Everything else | Reachable through `Transport` directly |
 

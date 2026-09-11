@@ -14,6 +14,8 @@ use BadMethodCallException;
  * @method static Instances instances()
  * @method static Database  databases()
  * @method static Regions   regions()
+ * @method static NodeBalancers nodeBalancers()
+ * @method static Firewalls firewalls()
  */
 class LinodeClient
 {
@@ -60,5 +62,15 @@ class LinodeClient
     protected function regions(): Regions
     {
         return new Regions($this->transport);
+    }
+
+    protected function nodeBalancers(): NodeBalancers
+    {
+        return new NodeBalancers($this->transport);
+    }
+
+    protected function firewalls(): Firewalls
+    {
+        return new Firewalls($this->transport);
     }
 }

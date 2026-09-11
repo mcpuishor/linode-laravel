@@ -1,5 +1,21 @@
 # Upgrade Guide
 
+## 1.0.x → 1.1.0
+
+Additive, with one behaviour change to know about.
+
+**Connection failures are now a package exception.** A request that got no
+response at all — DNS failure, refused connection, TLS error, timeout — used
+to escape as Laravel's `Illuminate\Http\Client\ConnectionException`. It is
+now wrapped in `LinodeConnectionException`, which extends `LinodeException`
+like everything else the package throws. If you catch `ConnectionException`
+around a package call, catch `LinodeConnectionException` instead; the
+original is available as `getPrevious()`.
+
+**New:** `nodeBalancers()` and `firewalls()` on the client, the
+`linode.retry` config block (off by default, so nothing changes unless you
+turn it on). See the README.
+
 ## 1.0.0 → 1.0.1
 
 No code changes required. One fix worth knowing about if you are on 1.0.0.

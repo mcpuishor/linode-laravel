@@ -104,3 +104,47 @@ test('it allows custom http client', function () {
 
     expect($transport->getHttpClient())->toBe($customClient);
 });
+
+test('it wraps connection failures in a package exception', function () {
+    Http::fake(['*' => Http::failedConnection('cURL error 6: Could not resolve host')]);
+
+    expect(fn () => (new Transport())->get('linode/instances'))
+        ->toThrow(\Mcpuishor\LinodeLaravel\Exceptions\LinodeConnectionException::class, 'Could not reach the Linode API');
+});
+
+test('it does not retry by default', function () {
+    Http::fake(['*' => Http::sequence()->pushFailedConnection()->push(['id' => 1], 200)]);
+
+    expect(fn () => (new Transport())->get('linode/instances'))
+        ->toThrow(\Mcpuishor\LinodeLaravel\Exceptions\LinodeConnectionException::class);
+});
+
+test('it retries connection failures when configured', function () {
+    config(['linode.retry.times' => 3, 'linode.retry.sleep' => 0]);
+    Http::fake(['*' => Http::sequence()
+        ->pushFailedConnection()
+        ->pushFailedConnection()
+        ->push(['id' => 1], 200)]);
+
+    expect((new Transport())->get('linode/instances'))->toBe(['id' => 1]);
+});
+
+test('it gives up after the configured retries', function () {
+    config(['linode.retry.times' => 2, 'linode.retry.sleep' => 0]);
+    Http::fake(['*' => Http::sequence()
+        ->pushFailedConnection()
+        ->pushFailedConnection()
+        ->push(['id' => 1], 200)]);
+
+    expect(fn () => (new Transport())->get('linode/instances'))
+        ->toThrow(\Mcpuishor\LinodeLaravel\Exceptions\LinodeConnectionException::class);
+});
+
+test('it never retries an error response', function () {
+    config(['linode.retry.times' => 3, 'linode.retry.sleep' => 0]);
+    Http::fake(['*' => Http::response(['errors' => [['reason' => 'Not found']]], 404)]);
+
+    expect(fn () => (new Transport())->post('linode/instances/1/boot'))
+        ->toThrow(\Mcpuishor\LinodeLaravel\Exceptions\LinodeApiException::class);
+    Http::assertSentCount(1);
+});

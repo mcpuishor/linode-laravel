@@ -2,11 +2,13 @@
 
 namespace Mcpuishor\LinodeLaravel;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Mcpuishor\LinodeLaravel\Exceptions\LinodeApiException;
+use Mcpuishor\LinodeLaravel\Exceptions\LinodeConnectionException;
 
 class Transport
 {
@@ -46,6 +48,20 @@ class Transport
             ->asJson()
             ->acceptJson()
             ->timeout($this->timeout);
+
+        $retries = (int) config('linode.retry.times', 0);
+
+        if ($retries > 0) {
+            // Only connection failures are retried. An error *response* is an
+            // answer, and repeating a POST that was answered would repeat the
+            // action.
+            $this->http = $this->http->retry(
+                $retries,
+                (int) config('linode.retry.sleep', 200),
+                static fn (\Throwable $e): bool => $e instanceof ConnectionException,
+                throw: true,
+            );
+        }
     }
 
     /**
@@ -119,8 +135,8 @@ class Transport
      * @param string $endpoint The API endpoint
      * @param array $options The request options
      * @return array The decoded response
-     * @throws RequestException
      * @throws LinodeApiException
+     * @throws LinodeConnectionException
      */
     protected function request(string $method, string $endpoint, ?array $options = []): array
     {
@@ -144,6 +160,8 @@ class Transport
                 $e->getCode(),
                 $e
             );
+        } catch (ConnectionException $e) {
+            throw LinodeConnectionException::wrap($e);
         }
     }
 

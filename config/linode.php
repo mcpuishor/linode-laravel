@@ -53,4 +53,20 @@ return [
     |
     */
     'page_size' => env('LINODE_PAGE_SIZE', 100),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Retry
+    |--------------------------------------------------------------------------
+    |
+    | How many times to retry a request that got no response at all (DNS,
+    | refused connection, timeout), and how long to wait between attempts in
+    | milliseconds. Error responses are never retried: the API answered, and
+    | repeating an answered POST would repeat the action. 0 disables retries.
+    |
+    */
+    'retry' => [
+        'times' => env('LINODE_RETRY_TIMES', 0),
+        'sleep' => env('LINODE_RETRY_SLEEP', 200),
+    ],
 ];

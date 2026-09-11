@@ -1,8 +1,10 @@
 <?php
 
 use Mcpuishor\LinodeLaravel\Database;
+use Mcpuishor\LinodeLaravel\Firewalls;
 use Mcpuishor\LinodeLaravel\Instances;
 use Mcpuishor\LinodeLaravel\LinodeClient;
+use Mcpuishor\LinodeLaravel\NodeBalancers;
 use Mcpuishor\LinodeLaravel\Regions;
 
 beforeEach(function () {
@@ -15,13 +17,17 @@ describe('Resolving resources', function () {
 
         expect($client->instances())->toBeInstanceOf(Instances::class)
             ->and($client->databases())->toBeInstanceOf(Database::class)
-            ->and($client->regions())->toBeInstanceOf(Regions::class);
+            ->and($client->regions())->toBeInstanceOf(Regions::class)
+            ->and($client->nodeBalancers())->toBeInstanceOf(NodeBalancers::class)
+            ->and($client->firewalls())->toBeInstanceOf(Firewalls::class);
     });
 
     it('resolves them statically', function () {
         expect(LinodeClient::instances())->toBeInstanceOf(Instances::class)
             ->and(LinodeClient::databases())->toBeInstanceOf(Database::class)
-            ->and(LinodeClient::regions())->toBeInstanceOf(Regions::class);
+            ->and(LinodeClient::regions())->toBeInstanceOf(Regions::class)
+            ->and(LinodeClient::nodeBalancers())->toBeInstanceOf(NodeBalancers::class)
+            ->and(LinodeClient::firewalls())->toBeInstanceOf(Firewalls::class);
     });
 });
 

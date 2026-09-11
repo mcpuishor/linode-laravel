@@ -1,7 +1,8 @@
 # Linode Laravel
 
 A Laravel package for the [Linode API v4](https://techdocs.akamai.com/linode-api/reference/api).
-Covers Compute Instances, Managed Databases (MySQL and PostgreSQL) and Regions.
+Covers Compute Instances, Managed Databases (MySQL and PostgreSQL), NodeBalancers,
+Cloud Firewalls and Regions.
 
 [![Tests](https://github.com/mcpuishor/linode-laravel/actions/workflows/tests.yml/badge.svg)](https://github.com/mcpuishor/linode-laravel/actions/workflows/tests.yml)
 
@@ -31,8 +32,14 @@ Add your API key to `.env`:
 
 ```dotenv
 LINODE_API_KEY=your-api-key
-LINODE_PAGE_SIZE=100   # optional, Linode's maximum is 500
+LINODE_PAGE_SIZE=100     # optional, Linode's maximum is 500
+LINODE_RETRY_TIMES=0     # optional, retries for requests that got no response at all
+LINODE_RETRY_SLEEP=200   # optional, milliseconds between attempts
 ```
+
+Retries only cover connection failures — DNS, refused connection, timeout.
+An error response is never retried: the API answered, and repeating an
+answered `POST` would repeat the action.
 
 ## Getting a client
 
@@ -260,6 +267,109 @@ $pools->update('reporting', ['size' => 50]);
 $pools->delete('reporting');
 ```
 
+## NodeBalancers
+
+A NodeBalancer has one or more **configs** (one listening port each) and each
+config has a pool of backend **nodes**.
+
+```php
+$linode->nodeBalancers()->all();
+$linode->nodeBalancers()->get(123);
+$linode->nodeBalancers()->create(['region' => 'eu-central', 'label' => 'fleet']);
+$linode->nodeBalancers()->update(123, ['label' => 'fleet-eu']);
+$linode->nodeBalancers()->delete(123);
+$linode->nodeBalancers()->types();
+```
+
+Operations on one balancer use `find()`:
+
+```php
+$balancer = $linode->nodeBalancers()->find(123);
+
+$balancer->get();
+$balancer->region();          // a balancer only carries backends in its own region
+$balancer->stats();
+$balancer->firewalls();
+$balancer->update(['client_conn_throttle' => 10]);
+$balancer->delete();
+```
+
+Configs, then nodes, hang off it the same way:
+
+```php
+$configs = $balancer->configs();
+
+$configs->all();
+$configs->get(456);
+$configs->create(['port' => 443, 'protocol' => 'https', 'check' => 'http', 'check_path' => '/up']);
+$configs->find(456)->update(['check_interval' => 10]);
+$configs->find(456)->rebuild(['port' => 443, 'nodes' => [...]]);   // replace config and whole pool
+$configs->find(456)->delete();
+
+$nodes = $configs->find(456)->nodes();
+
+$nodes->all();
+$nodes->get(789);
+$nodes->create('web-1', '192.168.1.10:8080', ['weight' => 1]);
+$nodes->findByAddress('192.168.1.10:8080');            // ValueObject or null
+$nodes->createUnlessAddress('web-1', '192.168.1.10:8080');   // idempotent on address
+```
+
+A backend has a **mode** (what you asked for) and a **status** (what the
+balancer observes). Draining is instant; the node going `DOWN` is not, and
+in-flight requests live in that gap:
+
+```php
+$node = $nodes->find(789);
+
+$node->drain();               // no new requests; in-flight ones finish
+$node->accept();              // back into rotation
+$node->reject();              // refuse everything, in-flight included
+$node->backup();              // only when every accepting backend is down
+$node->setMode(NodeBalancerNode::MODE_DRAIN);
+
+$node->status();              // 'UP', 'DOWN', or 'unknown' — never guessed
+$node->update(['weight' => 50]);
+$node->delete();
+```
+
+## Cloud Firewalls
+
+```php
+$linode->firewalls()->all();
+$linode->firewalls()->get(5);
+$linode->firewalls()->create(['label' => 'fleet', 'rules' => [...]]);
+$linode->firewalls()->update(5, ['label' => 'fleet-eu']);
+$linode->firewalls()->delete(5);
+
+$firewall = $linode->firewalls()->find(5);
+
+$firewall->get();
+$firewall->enable();
+$firewall->disable();
+$firewall->rules();
+$firewall->updateRules(['inbound_policy' => 'DROP', 'inbound' => [...]]);
+$firewall->delete();
+```
+
+A firewall covers **devices**. A device wraps an entity — a Compute Instance
+or a NodeBalancer — and has its own id, which Linode issues when the entity
+is attached. The lookups go by entity, because the entity id is the one you
+already know:
+
+```php
+$devices = $firewall->devices();
+
+$devices->all();
+$devices->get(70);
+$devices->create(123);                                        // a Linode, by default
+$devices->create(456, FirewallDevices::TYPE_NODEBALANCER);
+$devices->findByEntity(123);                                  // ValueObject or null
+$devices->createUnlessEntity(123);                            // idempotent on entity
+$devices->deleteByEntity(123);                                // false if it was not covered
+$devices->find(70)->delete();
+```
+
 ## Regions
 
 ```php
@@ -328,6 +438,7 @@ Everything the package throws extends `LinodeException`:
 ```
 LinodeException (abstract)
 ├── LinodeApiException           the API returned an error response
+├── LinodeConnectionException    no response at all: DNS, refused, TLS, timeout
 ├── EngineNotSelectedException   a database engine was required but not chosen
 ├── ResourceNotFoundException    a resource was expected but came back empty
 ├── UnexpectedResponseException  a success response the package cannot use
@@ -345,6 +456,12 @@ try {
     $e->getCode();        // the HTTP status code
 }
 ```
+
+`LinodeApiException` and `LinodeConnectionException` are deliberately
+separate. An error response is Linode saying no; a connection failure is
+Linode not saying anything. A caller deciding whether a machine is safe to
+remove must not read the two the same way — `404` means it is gone, a
+timeout means you do not know.
 
 ## Direct API access
 
